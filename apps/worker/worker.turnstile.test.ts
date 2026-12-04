@@ -113,6 +113,36 @@ describe("Turnstile is required", () => {
     expect(response.status).toBe(200);
     expect(videoCalls.length).toBeGreaterThan(0);
   });
+
+  test("a request without turnstileToken gets 403 even when the analysis is already cached", async () => {
+    const CACHED_BODY = JSON.stringify({ cached: "analysis-from-cache" });
+    const matched: string[] = [];
+    // Answers every key with a hit, so a cache read placed before the Turnstile check would leak this body
+    const fakeCache = {
+      async match(key: Request | string): Promise<Response | undefined> {
+        matched.push(typeof key === "string" ? key : key.url);
+        return new Response(CACHED_BODY, { headers: { "Content-Type": "application/json" } });
+      },
+      async put(): Promise<void> {},
+    };
+    const g = globalThis as any;
+    const hadCaches = "caches" in g;
+    const originalCaches = g.caches;
+    g.caches = { default: fakeCache };
+    restorers.push(() => {
+      if (hadCaches) g.caches = originalCaches;
+      else delete g.caches;
+    });
+    const { videoCalls } = mockNetwork(pass());
+
+    const response = await worker.fetch(analyzeRequest({ videoId: VID }), ENV, {});
+    expect(response.status).toBe(403);
+    const text = await response.text();
+    expect(text).not.toContain("analysis-from-cache");
+    expect(JSON.parse(text)).toEqual({ error: "Turnstile verification failed" });
+    expect(matched).toHaveLength(0);
+    expect(videoCalls).toHaveLength(0);
+  });
 });
 
 const DUMMY_SECRET = "1x0000000000000000000000000000000AA";
