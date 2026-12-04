@@ -59,6 +59,13 @@ describe("web Content-Security-Policy", () => {
     expect((await metaPolicy()).has("frame-ancestors")).toBe(false);
   });
 
+  test("neither copy lists a pages.dev source in connect-src", async () => {
+    for (const policy of [await headersPolicy(), await metaPolicy()]) {
+      const sources = policy.get("connect-src") ?? [];
+      expect(sources.filter((source) => source.includes("pages.dev"))).toEqual([]);
+    }
+  });
+
   test("meta and _headers policies match apart from frame-ancestors", async () => {
     const headers = await headersPolicy();
     headers.delete("frame-ancestors");
