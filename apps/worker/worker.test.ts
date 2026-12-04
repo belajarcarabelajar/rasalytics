@@ -2,7 +2,7 @@ import { expect, test, spyOn } from "bun:test";
 import worker from "./worker.js";
 
 test("POST /api/analyze-video with invalid body returns 400 error", async () => {
-  const request = new Request("https://rasalytics.pages.dev/api/analyze-video", {
+  const request = new Request("https://api-rasalytics.belajarcarabelajar.com/api/analyze-video", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -23,7 +23,7 @@ test("POST /api/analyze-video with invalid body returns 400 error", async () => 
 test("POST /api/analyze-video logs validation errors without log injection", async () => {
   const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
 
-  const request = new Request("https://rasalytics.pages.dev/api/analyze-video", {
+  const request = new Request("https://api-rasalytics.belajarcarabelajar.com/api/analyze-video", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -78,7 +78,7 @@ test("POST /api/analyze-video handles video details fetch error gracefully", asy
     return new Response(JSON.stringify({}), { status: 200 });
   }) as any);
 
-  const request = new Request("https://rasalytics.pages.dev/api/analyze-video", {
+  const request = new Request("https://api-rasalytics.belajarcarabelajar.com/api/analyze-video", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -147,7 +147,7 @@ test("POST /api/analyze-video with maxPages exactly the boundary (10) passes val
     return new Response(JSON.stringify({}), { status: 200 });
   }) as any);
 
-  const request = new Request("https://rasalytics.pages.dev/api/analyze-video", {
+  const request = new Request("https://api-rasalytics.belajarcarabelajar.com/api/analyze-video", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -212,7 +212,7 @@ test("POST /api/analyze-video with maxPages one below the boundary (9) passes va
     return new Response(JSON.stringify({}), { status: 200 });
   }) as any);
 
-  const request = new Request("https://rasalytics.pages.dev/api/analyze-video", {
+  const request = new Request("https://api-rasalytics.belajarcarabelajar.com/api/analyze-video", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -235,7 +235,7 @@ test("POST /api/analyze-video with maxPages one below the boundary (9) passes va
 });
 
 test("POST /api/analyze-video with maxPages one above the boundary (11) fails validation with structured error", async () => {
-  const request = new Request("https://rasalytics.pages.dev/api/analyze-video", {
+  const request = new Request("https://api-rasalytics.belajarcarabelajar.com/api/analyze-video", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -306,7 +306,7 @@ test("POST /api/analyze-video handles fetch replies exception gracefully", async
     return new Response(JSON.stringify({}), { status: 200 });
   }) as any);
 
-  const request = new Request("https://rasalytics.pages.dev/api/analyze-video", {
+  const request = new Request("https://api-rasalytics.belajarcarabelajar.com/api/analyze-video", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -372,7 +372,7 @@ async function analyzeMockComments(comments: typeof RANKING_COMMENTS) {
     return Response.json({});
   }) as any);
 
-  const request = new Request("https://rasalytics.pages.dev/api/analyze-video", {
+  const request = new Request("https://api-rasalytics.belajarcarabelajar.com/api/analyze-video", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ videoId: "dQw4w9WgXcQ", maxPages: 1 }),

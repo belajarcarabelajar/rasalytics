@@ -1,7 +1,7 @@
 import { expect, test, spyOn } from "bun:test";
 import worker from "./worker.js";
 
-const BASE = "https://rasalytics.pages.dev";
+const BASE = "https://api-rasalytics.belajarcarabelajar.com";
 const ENV = { YOUTUBE_API_KEY: "dummy" };
 const VALID_ID = "dQw4w9WgXcQ";
 
