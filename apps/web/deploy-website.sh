@@ -27,6 +27,12 @@ fi
 
 WRANGLER="bunx wrangler"
 
+# The page cannot pass the human check with the placeholder site key, so refuse to ship it.
+if grep -rq "REPLACE_WITH_TURNSTILE_SITE_KEY" "$WEB_DIR/public"; then
+    echo "Error: replace REPLACE_WITH_TURNSTILE_SITE_KEY in $WEB_DIR/public with the Turnstile site key before deploying."
+    exit 1
+fi
+
 # Install from the lockfile first so every wrangler call below uses the pinned version.
 echo "Installing dependencies..."
 bun install --frozen-lockfile
@@ -38,6 +44,11 @@ if ! $WRANGLER whoami > /dev/null 2>&1; then
 fi
 
 echo "Environment validation passed."
+
+# Pages goes first: the current Worker ignores the token the new page sends, while the new
+# Worker would reject every request from the old page.
+echo "Deploying Cloudflare Pages (Frontend)..."
+$WRANGLER pages deploy "$WEB_DIR/public" --project-name rasalytics-web --branch master --commit-dirty=true
 
 echo "Deploying Cloudflare Worker (Backend API)..."
 ENV_FILE="$ROOT_DIR/.env"
@@ -54,8 +65,5 @@ else
 fi
 
 $WRANGLER deploy "$WORKER_DIR/worker.ts" --config "$WORKER_DIR/wrangler.toml" --name rasalytics-api
-
-echo "Deploying Cloudflare Pages (Frontend)..."
-$WRANGLER pages deploy "$WEB_DIR/public" --project-name rasalytics-web --branch master --commit-dirty=true
 
 echo "Deployment complete!"
