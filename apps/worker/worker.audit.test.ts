@@ -2,16 +2,20 @@ import { expect, test, spyOn } from "bun:test";
 import worker from "./worker.js";
 
 const BASE = "https://api-rasalytics.belajarcarabelajar.com";
-const ENV = { YOUTUBE_API_KEY: "dummy" };
+const ENV = { YOUTUBE_API_KEY: "dummy", TURNSTILE_SECRET_KEY: "test-secret" };
+const SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 const VALID_ID = "dQw4w9WgXcQ";
 
 type Route = (url: URL) => Response | Promise<Response>;
 
-// Replaces global fetch with a router and records every requested URL
+// Replaces global fetch with a router and records every video API URL; siteverify always passes
 function mockFetch(route: Route) {
   const calls: URL[] = [];
   const spy = spyOn(globalThis, "fetch").mockImplementation((async (input: any) => {
     const url = new URL(String(input));
+    if (url.href === SITEVERIFY) {
+      return Response.json({ success: true, hostname: "rasalytics.belajarcarabelajar.com" });
+    }
     calls.push(url);
     return route(url);
   }) as any);
@@ -53,7 +57,7 @@ function analyzeRequest(body: unknown): Request {
   return new Request(`${BASE}/api/analyze-video`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ turnstileToken: "test-token", ...(body as object) }),
   });
 }
 
@@ -214,7 +218,7 @@ test("POST /api/analyze-video does not flag partial when the subrequest circuit 
         ],
       });
     },
-    { videoId: VALID_ID, maxPages: 10 },
+    { videoId: VALID_ID, maxPages: 5 },
   );
   expect(status).toBe(200);
   expect(data.hasMore).toBe(true);

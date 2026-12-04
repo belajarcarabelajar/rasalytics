@@ -31,7 +31,8 @@ async function metaPolicy(): Promise<Policy> {
 const required: Array<[string, string[]]> = [
   ["style-src", ["https://fonts.googleapis.com"]],
   ["font-src", ["'self'", "https://fonts.gstatic.com"]],
-  ["script-src", ["https://static.cloudflareinsights.com"]],
+  ["script-src", ["https://static.cloudflareinsights.com", "https://challenges.cloudflare.com"]],
+  ["frame-src", ["https://challenges.cloudflare.com"]],
   [
     "connect-src",
     ["https://cloudflareinsights.com", "https://api-rasalytics.belajarcarabelajar.com"],

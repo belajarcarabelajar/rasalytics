@@ -2,8 +2,17 @@ const WORKER_URL = window.location.hostname === 'localhost' || window.location.h
   ? 'http://127.0.0.1:8787' 
   : 'https://api-rasalytics.belajarcarabelajar.com';
 
+// Cloudflare's documented always-pass test key, used only on local hosts
+const TURNSTILE_DUMMY_SITE_KEY = '1x00000000000000000000AA';
+const TURNSTILE_SITE_KEY = 'REPLACE_WITH_TURNSTILE_SITE_KEY';
+const TURNSTILE_FAILED_ERROR = 'Turnstile verification failed';
+
 window.RasalyticsApiHelpers = {
   apiErrorMessage: function(status, retryAfter, data) {
+    // Only the Worker's own check answers with this error; an upstream 403 keeps its message
+    if (status === 403 && data && data.error === TURNSTILE_FAILED_ERROR) {
+      return 'HUMAN CHECK FAILED. COMPLETE THE CHECK AGAIN, THEN RETRY.';
+    }
     if (status === 429) {
       const seconds = parseInt(retryAfter, 10);
       return seconds > 0
@@ -12,13 +21,30 @@ window.RasalyticsApiHelpers = {
     }
     return (data && data.error) || 'API REJECTED REQUEST';
   },
-  // The Worker rejects maxPages above 10 with a 400
+  analyzeBody: function(videoId, maxPages, token) {
+    return { videoId, maxPages, turnstileToken: token };
+  },
+  turnstileSiteKey: function(hostname) {
+    return hostname === 'localhost' || hostname === '127.0.0.1'
+      ? TURNSTILE_DUMMY_SITE_KEY
+      : TURNSTILE_SITE_KEY;
+  },
+  // The Worker rejects maxPages above 5 with a 400
   scanDepth: function(value, max) {
-    const limit = Math.min(parseInt(max, 10) || 10, 10);
+    const limit = Math.min(parseInt(max, 10) || 5, 5);
     const maxPages = Math.min(Math.max(parseInt(value, 10) || 1, 1), limit);
     const label = maxPages === limit ? `MAX (${maxPages} PAGES)` : `${maxPages} Pages`;
     return { maxPages, label };
   }
+};
+
+// Called by the Turnstile script once it has loaded (onload parameter in index.html)
+let turnstileWidgetId;
+window.rasalyticsTurnstileReady = function() {
+  turnstileWidgetId = window.turnstile.render('#turnstileWidget', {
+    sitekey: window.RasalyticsApiHelpers.turnstileSiteKey(window.location.hostname),
+    theme: 'dark',
+  });
 };
 
 // EXPORT HELPERS (Exposed for Testing)
@@ -145,7 +171,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const { maxPages } = window.RasalyticsApiHelpers.scanDepth(pagesInput.value, pagesInput.max);
 
-    await performAnalysis({ videoId, maxPages });
+    const token = turnstileWidgetId !== undefined ? window.turnstile.getResponse(turnstileWidgetId) : '';
+    if (!token) {
+      showError('COMPLETE THE HUMAN CHECK FIRST.');
+      return;
+    }
+
+    await performAnalysis(window.RasalyticsApiHelpers.analyzeBody(videoId, maxPages, token));
   });
 
   async function performAnalysis(body) {
@@ -181,6 +213,8 @@ document.addEventListener('DOMContentLoaded', () => {
       loadingState.style.display = 'none';
       btnText.textContent = originalText;
       analyzeVideoBtn.disabled = false;
+      // A token is valid for one verification only, so every submit needs a new one
+      if (turnstileWidgetId !== undefined) window.turnstile.reset(turnstileWidgetId);
     }
   }
 
