@@ -11,6 +11,13 @@ window.RasalyticsApiHelpers = {
         : 'TOO MANY REQUESTS. TRY AGAIN LATER.';
     }
     return (data && data.error) || 'API REJECTED REQUEST';
+  },
+  // The Worker rejects maxPages above 10 with a 400
+  scanDepth: function(value, max) {
+    const limit = Math.min(parseInt(max, 10) || 10, 10);
+    const maxPages = Math.min(Math.max(parseInt(value, 10) || 1, 1), limit);
+    const label = maxPages === limit ? `MAX (${maxPages} PAGES)` : `${maxPages} Pages`;
+    return { maxPages, label };
   }
 };
 
@@ -19,7 +26,7 @@ window.RasalyticsExportHelpers = {
   escapeCsv: function(value) {
     if (value === null || value === undefined) return '';
     let str = String(value);
-    if (/^[=+\-@]/.test(str)) {
+    if (/^[=+\-@\t\r]/.test(str)) {
       str = "'" + str; // Prevent formula injection
     }
     // Always enclose in quotes for robust parsing, and escape inner quotes
@@ -114,20 +121,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Sync Slider
   pagesInput.addEventListener('input', (e) => {
-    const val = parseInt(e.target.value, 10);
-    const max = parseInt(e.target.max, 10);
-    if (val === max) {
-      pagesVal.textContent = `ALL PAGES`;
-    } else {
-      pagesVal.textContent = `${val} Pages`;
-    }
+    pagesVal.textContent = window.RasalyticsApiHelpers.scanDepth(e.target.value, e.target.max).label;
     pagesInput.setAttribute('aria-valuetext', pagesVal.textContent);
   });
   
   // Init slider label
-  const initVal = parseInt(pagesInput.value, 10);
-  const initMax = parseInt(pagesInput.max, 10);
-  pagesVal.textContent = initVal === initMax ? 'ALL PAGES' : `${initVal} Pages`;
+  pagesVal.textContent = window.RasalyticsApiHelpers.scanDepth(pagesInput.value, pagesInput.max).label;
 
   const controlForm = document.getElementById('controlForm');
   controlForm.addEventListener('submit', async (e) => {
@@ -144,9 +143,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (rawVid.includes('v=')) videoId = rawVid.split('v=')[1].split('&')[0];
     else if (rawVid.includes('youtu.be/')) videoId = rawVid.split('youtu.be/')[1].split('?')[0];
 
-    let maxPages = parseInt(pagesInput.value, 10);
-    const maxVal = parseInt(pagesInput.max, 10);
-    if (maxPages === maxVal) maxPages = 9999;
+    const { maxPages } = window.RasalyticsApiHelpers.scanDepth(pagesInput.value, pagesInput.max);
 
     await performAnalysis({ videoId, maxPages });
   });

@@ -79,15 +79,16 @@ const YouTubeCommentsResponseSchema = z.object({
   items: z.array(YouTubeCommentSchema).optional(),
 }).passthrough();
 
-// Cache global allowed origins
-const ALLOWED_PAGES_SUFFIX = ".rasalytics.pages.dev";
+const DEFAULT_ORIGIN = "https://rasalytics.belajarcarabelajar.com";
+// Single-label https previews of the rasalytics-web Pages project only
+const PAGES_PREVIEW_ORIGIN = /^https:\/\/[a-z0-9-]+\.rasalytics-web\.pages\.dev$/;
 const ALLOWED_ORIGINS = new Set([
   "http://localhost:8787",
   "http://127.0.0.1:8787",
   "http://localhost:3000",
   "http://127.0.0.1:3000",
-  "https://rasalytics.belajarcarabelajar.com",
-  "https://rasalytics.pages.dev",
+  DEFAULT_ORIGIN,
+  "https://rasalytics-web.pages.dev",
 ]);
 
 export default {
@@ -95,8 +96,8 @@ export default {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin") || "";
 
-    let allowOrigin = "https://rasalytics.pages.dev";
-    if (ALLOWED_ORIGINS.has(origin) || origin.endsWith(ALLOWED_PAGES_SUFFIX)) {
+    let allowOrigin = DEFAULT_ORIGIN;
+    if (ALLOWED_ORIGINS.has(origin) || PAGES_PREVIEW_ORIGIN.test(origin)) {
       allowOrigin = origin;
     }
 
@@ -104,6 +105,7 @@ export default {
       "Access-Control-Allow-Origin": allowOrigin,
       "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type",
+      Vary: "Origin",
       "X-Content-Type-Options": "nosniff",
       "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
       "X-Frame-Options": "DENY",
@@ -135,8 +137,17 @@ export default {
         }
       }
 
+      let jsonBody: unknown;
       try {
-        const jsonBody = await request.json();
+        jsonBody = await request.json();
+      } catch {
+        return new Response(JSON.stringify({ error: "Invalid JSON body" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        });
+      }
+
+      try {
         const parsedBody = AnalyzeVideoSchema.safeParse(jsonBody);
 
         if (!parsedBody.success) {
