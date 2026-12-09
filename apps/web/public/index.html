@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' http://127.0.0.1:8787 https://api-rasalytics.belajarcarabelajar.com https://*.rasalytics.pages.dev https://cloudflareinsights.com">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' http://127.0.0.1:8787 https://api-rasalytics.belajarcarabelajar.com https://cloudflareinsights.com">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <link rel="icon" href="/favicon.ico" sizes="48x48">
   <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
@@ -69,7 +69,7 @@
         <input type="url" inputmode="url" autocorrect="off" autocapitalize="none" id="videoInput" class="brutal-input" placeholder="Paste YouTube URL or ID..." aria-required="true" />
         
         <label for="pagesInput" class="panel-label" style="margin-top: 1.5rem;">SCAN DEPTH (PAGES)</label>
-        <input type="range" id="pagesInput" class="brutal-slider" min="1" max="11" value="2" />
+        <input type="range" id="pagesInput" class="brutal-slider" min="1" max="10" value="2" />
         <div class="slider-val" id="pagesVal">2 Pages</div>
         
         <button type="submit" id="analyzeVideoBtn" class="brutal-btn">
@@ -204,6 +204,6 @@
   
   <script src="chart.umd.js" integrity="sha384-tgbB5AKnszdcfwcZtTfuhR3Ko1XZdlDfsLtkxiiAZiVkkXCkFmp+FQFh+V/UTo54" crossorigin="anonymous" defer></script>
   <script src="wordcloud2.min.js" integrity="sha384-EuMVig/i0NsY8k6u37PJ4vzAbjRrxUknKzGF1JX32n8tasgHVvG817xx3+6WatZe" crossorigin="anonymous" defer></script>
-  <script src="app.v8.js?v=11" defer></script>
+  <script src="app.v8.js?v=12" defer></script>
 </body>
 </html>

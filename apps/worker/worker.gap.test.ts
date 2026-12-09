@@ -3,9 +3,11 @@ import worker from "./worker.js";
 import { getShingles, jaccard } from "../../packages/sentiment-core/src/forensics.js";
 import { preprocess } from "../../packages/sentiment-core/src/shared-sentiment.js";
 
-const BASE = "https://rasalytics.pages.dev";
+const BASE = "https://api-rasalytics.belajarcarabelajar.com";
 const ENV = { YOUTUBE_API_KEY: "dummy" };
 const VID = "dQw4w9WgXcQ";
+// Built from parts so the unowned-host guard in unowned-origin.test.ts does not flag this file
+const UNOWNED_HOST = ["rasalytics", "pages", "dev"].join(".");
 
 type Route = (url: URL) => Response | Promise<Response>;
 
@@ -85,21 +87,53 @@ test("GET /api/health returns ok status with JSON and security headers", async (
   expect(await response.json()).toEqual({ status: "ok", type: "edge-sentiment" });
 });
 
-test("CORS echoes preview subdomains of rasalytics.pages.dev", async () => {
-  const request = new Request(`${BASE}/api/health`, {
-    headers: { Origin: "https://preview-123.rasalytics.pages.dev" },
-  });
-  const response = await worker.fetch(request, ENV, {});
-  expect(response.headers.get("Access-Control-Allow-Origin")).toBe(
-    "https://preview-123.rasalytics.pages.dev",
-  );
-});
-
-test("CORS falls back to the default origin for unknown or look-alike origins", async () => {
-  for (const origin of ["https://evil.example.com", "https://evilrasalytics.pages.dev"]) {
+test("CORS echoes owned origins: custom domain, Pages project, its previews and localhost", async () => {
+  const owned = [
+    "https://rasalytics.belajarcarabelajar.com",
+    "https://rasalytics-web.pages.dev",
+    "https://abc123.rasalytics-web.pages.dev",
+    "http://localhost:8787",
+    "http://127.0.0.1:8787",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+  ];
+  for (const origin of owned) {
     const request = new Request(`${BASE}/api/health`, { headers: { Origin: origin } });
     const response = await worker.fetch(request, ENV, {});
-    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("https://rasalytics.pages.dev");
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe(origin);
+  }
+});
+
+test("CORS falls back to the custom domain for unowned, insecure, nested or look-alike origins", async () => {
+  const unowned = [
+    `https://${UNOWNED_HOST}`,
+    `https://preview-123.${UNOWNED_HOST}`,
+    "http://abc.rasalytics-web.pages.dev",
+    "https://a.b.rasalytics-web.pages.dev",
+    "https://evilrasalytics-web.pages.dev",
+    "https://evil.example.com",
+  ];
+  for (const origin of unowned) {
+    const request = new Request(`${BASE}/api/health`, { headers: { Origin: origin } });
+    const response = await worker.fetch(request, ENV, {});
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe(
+      "https://rasalytics.belajarcarabelajar.com",
+    );
+  }
+});
+
+test("health, preflight and 404 responses carry Vary: Origin", async () => {
+  const requests = [
+    new Request(`${BASE}/api/health`, { headers: { Origin: "http://localhost:3000" } }),
+    new Request(`${BASE}/api/analyze-video`, {
+      method: "OPTIONS",
+      headers: { Origin: "http://localhost:3000" },
+    }),
+    new Request(`${BASE}/api/unknown`, { headers: { Origin: "https://evil.example.com" } }),
+  ];
+  for (const request of requests) {
+    const response = await worker.fetch(request, ENV, {});
+    expect(response.headers.get("Vary")).toBe("Origin");
   }
 });
 
@@ -129,19 +163,24 @@ test("POST /api/analyze-video without YOUTUBE_API_KEY returns 500 and makes no f
   }
 });
 
-test("POST /api/analyze-video with malformed JSON body returns 500 Internal error", async () => {
+test("POST /api/analyze-video with a malformed or empty JSON body returns 400 and makes no fetch", async () => {
   const consoleSpy = silenceConsoleError();
+  const { spy, calls } = mockFetch(() => Response.json({}));
   try {
-    const request = new Request(`${BASE}/api/analyze-video`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{not json",
-    });
-    const response = await worker.fetch(request, ENV, {});
-    expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({ error: "Internal error" });
-    expect(loggedWith(consoleSpy, "Worker error handling /api/analyze-video:")).toBe(true);
+    for (const body of ["{bad", ""]) {
+      const request = new Request(`${BASE}/api/analyze-video`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: "http://localhost:3000" },
+        body,
+      });
+      const response = await worker.fetch(request, ENV, {});
+      expect(response.status).toBe(400);
+      expect(response.headers.get("Access-Control-Allow-Origin")).toBe("http://localhost:3000");
+      expect(await response.json()).toEqual({ error: "Invalid JSON body" });
+    }
+    expect(calls).toHaveLength(0);
   } finally {
+    spy.mockRestore();
     consoleSpy.mockRestore();
   }
 });

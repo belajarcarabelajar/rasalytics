@@ -1,7 +1,8 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import worker from "./worker.js";
 
-const BASE = "https://rasalytics.pages.dev";
+const BASE = "https://api-rasalytics.belajarcarabelajar.com";
+const CUSTOM_DOMAIN = "https://rasalytics.belajarcarabelajar.com";
 const VALID_ID = "Qq1_-Zz9aBc";
 
 // Stand-in for the Workers Cache API: rejects non-GET keys like the real cache.put does
@@ -176,7 +177,7 @@ test("an analyze request over the per-IP rate limit gets 429 with Retry-After an
   );
   expect(response.status).toBe(429);
   expect(response.headers.get("Retry-After")).toBe("60");
-  expect(response.headers.get("Access-Control-Allow-Origin")).toBe(BASE);
+  expect(response.headers.get("Access-Control-Allow-Origin")).toBe(CUSTOM_DOMAIN);
   expect(keys).toEqual(["198.51.100.23"]);
   expect(calls).toHaveLength(0);
 });
