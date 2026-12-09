@@ -4,7 +4,7 @@ const WORKER_URL = window.location.hostname === 'localhost' || window.location.h
 
 // Cloudflare's documented always-pass test key, used only on local hosts
 const TURNSTILE_DUMMY_SITE_KEY = '1x00000000000000000000AA';
-const TURNSTILE_SITE_KEY = 'REPLACE_WITH_TURNSTILE_SITE_KEY';
+const TURNSTILE_SITE_KEY = '0x4AAAAAAEBDHm_F3WkNRSpN';
 const TURNSTILE_FAILED_ERROR = 'Turnstile verification failed';
 
 window.RasalyticsApiHelpers = {
