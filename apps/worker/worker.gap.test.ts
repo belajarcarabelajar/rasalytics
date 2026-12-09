@@ -4,18 +4,22 @@ import { getShingles, jaccard } from "../../packages/sentiment-core/src/forensic
 import { preprocess } from "../../packages/sentiment-core/src/shared-sentiment.js";
 
 const BASE = "https://api-rasalytics.belajarcarabelajar.com";
-const ENV = { YOUTUBE_API_KEY: "dummy" };
+const ENV = { YOUTUBE_API_KEY: "dummy", TURNSTILE_SECRET_KEY: "test-secret" };
+const SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 const VID = "dQw4w9WgXcQ";
 // Built from parts so the unowned-host guard in unowned-origin.test.ts does not flag this file
 const UNOWNED_HOST = ["rasalytics", "pages", "dev"].join(".");
 
 type Route = (url: URL) => Response | Promise<Response>;
 
-// Replaces global fetch with a router and records every requested URL
+// Replaces global fetch with a router and records every video API URL; siteverify always passes
 function mockFetch(route: Route) {
   const calls: URL[] = [];
   const spy = spyOn(globalThis, "fetch").mockImplementation((async (input: any) => {
     const url = new URL(String(input));
+    if (url.href === SITEVERIFY) {
+      return Response.json({ success: true, hostname: "rasalytics.belajarcarabelajar.com" });
+    }
     calls.push(url);
     return route(url);
   }) as any);
@@ -61,7 +65,7 @@ function analyzeRequest(body: unknown): Request {
   return new Request(`${BASE}/api/analyze-video`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ turnstileToken: "test-token", ...(body as object) }),
   });
 }
 
@@ -452,7 +456,7 @@ test("POST /api/analyze-video stops fetching replies after a non-OK replies resp
   }
 });
 
-test("POST /api/analyze-video trips the 45-subrequest circuit breaker and reports hasMore", async () => {
+test("POST /api/analyze-video trips the 40-subrequest circuit breaker and reports hasMore", async () => {
   let page = 0;
   const { spy, calls, callsTo } = mockFetch((url) => {
     if (url.pathname === "/youtube/v3/videos") return videoOk();
@@ -470,13 +474,13 @@ test("POST /api/analyze-video trips the 45-subrequest circuit breaker and report
     });
   });
   try {
-    const response = await worker.fetch(analyzeRequest({ videoId: VID, maxPages: 10 }), ENV, {});
+    const response = await worker.fetch(analyzeRequest({ videoId: VID, maxPages: 5 }), ENV, {});
     expect(response.status).toBe(200);
     const data = (await response.json()) as any;
-    // 1 video + 3 thread pages + 41 reply pages = 45 subrequests
-    expect(calls).toHaveLength(45);
-    expect(callsTo("/youtube/v3/commentThreads")).toHaveLength(3);
-    expect(callsTo("/youtube/v3/comments")).toHaveLength(41);
+    // 1 video + 4 thread pages + 35 reply pages = 40 subrequests
+    expect(calls).toHaveLength(40);
+    expect(callsTo("/youtube/v3/commentThreads")).toHaveLength(4);
+    expect(callsTo("/youtube/v3/comments")).toHaveLength(35);
     expect(data.hasMore).toBe(true);
     expect(data.allComments.map((c: any) => c.id)).toEqual([
       "ca1",
@@ -485,6 +489,8 @@ test("POST /api/analyze-video trips the 45-subrequest circuit breaker and report
       "cb2",
       "ca3",
       "cb3",
+      "ca4",
+      "cb4",
     ]);
   } finally {
     spy.mockRestore();

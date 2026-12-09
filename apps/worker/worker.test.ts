@@ -1,6 +1,18 @@
 import { expect, test, spyOn } from "bun:test";
 import worker from "./worker.js";
 
+const SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+const ENV = { YOUTUBE_API_KEY: "dummy", TURNSTILE_SECRET_KEY: "test-secret" };
+const TOKEN = "test-token";
+
+// Answers siteverify with a pass and hands every other URL to the fake video API
+function withSiteverify(videoApi: (url: any) => Promise<Response>): any {
+  return async (url: any) =>
+    String(url) === SITEVERIFY
+      ? Response.json({ success: true, hostname: "rasalytics.belajarcarabelajar.com" })
+      : videoApi(url);
+}
+
 test("POST /api/analyze-video with invalid body returns 400 error", async () => {
   const request = new Request("https://api-rasalytics.belajarcarabelajar.com/api/analyze-video", {
     method: "POST",
@@ -10,7 +22,7 @@ test("POST /api/analyze-video with invalid body returns 400 error", async () => 
     body: JSON.stringify({ videoId: "" }), // invalid, empty
   });
 
-  const env = { YOUTUBE_API_KEY: "dummy" };
+  const env = ENV;
   const ctx = {};
 
   const response = await worker.fetch(request, env, ctx);
@@ -28,10 +40,10 @@ test("POST /api/analyze-video logs validation errors without log injection", asy
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ videoId: "dQw4w9WgXcQ", maxPages: "100\n\r injection" }),
+    body: JSON.stringify({ videoId: "dQw4w9WgXcQ", turnstileToken: TOKEN, maxPages: "100\n\r injection" }),
   });
 
-  const env = { YOUTUBE_API_KEY: "dummy" };
+  const env = ENV;
   const ctx = {};
 
   const response = await worker.fetch(request, env, ctx);
@@ -46,7 +58,7 @@ test("POST /api/analyze-video logs validation errors without log injection", asy
 });
 
 test("POST /api/analyze-video handles video details fetch error gracefully", async () => {
-  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (url: any) => {
+  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(withSiteverify(async (url: any) => {
     const urlStr = String(url);
     if (urlStr.includes("youtube/v3/videos")) {
       throw new Error("Simulated network error fetching video details");
@@ -76,17 +88,17 @@ test("POST /api/analyze-video handles video details fetch error gracefully", asy
       );
     }
     return new Response(JSON.stringify({}), { status: 200 });
-  }) as any);
+  }));
 
   const request = new Request("https://api-rasalytics.belajarcarabelajar.com/api/analyze-video", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ videoId: "dQw4w9WgXcQ", maxPages: 1 }),
+    body: JSON.stringify({ videoId: "dQw4w9WgXcQ", turnstileToken: TOKEN, maxPages: 1 }),
   });
 
-  const env = { YOUTUBE_API_KEY: "dummy" };
+  const env = ENV;
   const ctx = {};
 
   try {
@@ -104,8 +116,8 @@ test("POST /api/analyze-video handles video details fetch error gracefully", asy
   }
 });
 
-test("POST /api/analyze-video with maxPages exactly the boundary (10) passes validation", async () => {
-  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (url: any) => {
+test("POST /api/analyze-video with maxPages exactly the boundary (5) passes validation", async () => {
+  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(withSiteverify(async (url: any) => {
     const urlStr = String(url);
     if (urlStr.includes("youtube/v3/videos")) {
       return new Response(
@@ -145,17 +157,17 @@ test("POST /api/analyze-video with maxPages exactly the boundary (10) passes val
       );
     }
     return new Response(JSON.stringify({}), { status: 200 });
-  }) as any);
+  }));
 
   const request = new Request("https://api-rasalytics.belajarcarabelajar.com/api/analyze-video", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ videoId: "dQw4w9WgXcQ", maxPages: 10 }),
+    body: JSON.stringify({ videoId: "dQw4w9WgXcQ", turnstileToken: TOKEN, maxPages: 5 }),
   });
 
-  const env = { YOUTUBE_API_KEY: "dummy" };
+  const env = ENV;
   const ctx = {};
 
   try {
@@ -169,8 +181,8 @@ test("POST /api/analyze-video with maxPages exactly the boundary (10) passes val
   }
 });
 
-test("POST /api/analyze-video with maxPages one below the boundary (9) passes validation", async () => {
-  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (url: any) => {
+test("POST /api/analyze-video with maxPages one below the boundary (4) passes validation", async () => {
+  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(withSiteverify(async (url: any) => {
     const urlStr = String(url);
     if (urlStr.includes("youtube/v3/videos")) {
       return new Response(
@@ -210,17 +222,17 @@ test("POST /api/analyze-video with maxPages one below the boundary (9) passes va
       );
     }
     return new Response(JSON.stringify({}), { status: 200 });
-  }) as any);
+  }));
 
   const request = new Request("https://api-rasalytics.belajarcarabelajar.com/api/analyze-video", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ videoId: "dQw4w9WgXcQ", maxPages: 9 }),
+    body: JSON.stringify({ videoId: "dQw4w9WgXcQ", turnstileToken: TOKEN, maxPages: 4 }),
   });
 
-  const env = { YOUTUBE_API_KEY: "dummy" };
+  const env = ENV;
   const ctx = {};
 
   try {
@@ -234,31 +246,37 @@ test("POST /api/analyze-video with maxPages one below the boundary (9) passes va
   }
 });
 
-test("POST /api/analyze-video with maxPages one above the boundary (11) fails validation with structured error", async () => {
+test("POST /api/analyze-video with maxPages one above the boundary (6) fails validation with structured error", async () => {
+  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async () => Response.json({})) as any);
   const request = new Request("https://api-rasalytics.belajarcarabelajar.com/api/analyze-video", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ videoId: "dQw4w9WgXcQ", maxPages: 11 }),
+    body: JSON.stringify({ videoId: "dQw4w9WgXcQ", turnstileToken: TOKEN, maxPages: 6 }),
   });
 
-  const env = { YOUTUBE_API_KEY: "dummy" };
+  const env = ENV;
   const ctx = {};
 
-  const response = await worker.fetch(request, env, ctx);
-  expect(response.status).toBe(400);
+  try {
+    const response = await worker.fetch(request, env, ctx);
+    expect(response.status).toBe(400);
 
-  const data = (await response.json()) as any;
-  expect(data.error).toContain("maxPages must be 10 or fewer");
-  expect(data.details).toBeArray();
-  expect(data.details).toHaveLength(1);
-  expect(data.details[0].path).toBe("maxPages");
-  expect(data.details[0].message).toBe("maxPages must be 10 or fewer");
+    const data = (await response.json()) as any;
+    expect(data.error).toContain("maxPages must be 5 or fewer");
+    expect(data.details).toBeArray();
+    expect(data.details).toHaveLength(1);
+    expect(data.details[0].path).toBe("maxPages");
+    expect(data.details[0].message).toBe("maxPages must be 5 or fewer");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  } finally {
+    fetchSpy.mockRestore();
+  }
 });
 
 test("POST /api/analyze-video handles fetch replies exception gracefully", async () => {
-  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (url: any) => {
+  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(withSiteverify(async (url: any) => {
     const urlStr = String(url);
     if (urlStr.includes("youtube/v3/videos")) {
       return new Response(
@@ -304,17 +322,17 @@ test("POST /api/analyze-video handles fetch replies exception gracefully", async
       throw new Error("Simulated network error fetching replies");
     }
     return new Response(JSON.stringify({}), { status: 200 });
-  }) as any);
+  }));
 
   const request = new Request("https://api-rasalytics.belajarcarabelajar.com/api/analyze-video", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ videoId: "dQw4w9WgXcQ", maxPages: 1 }),
+    body: JSON.stringify({ videoId: "dQw4w9WgXcQ", turnstileToken: TOKEN, maxPages: 1 }),
   });
 
-  const env = { YOUTUBE_API_KEY: "dummy" };
+  const env = ENV;
   const ctx = {};
 
   try {
@@ -338,7 +356,7 @@ const RANKING_COMMENTS = [
 ];
 
 async function analyzeMockComments(comments: typeof RANKING_COMMENTS) {
-  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (url: any) => {
+  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(withSiteverify(async (url: any) => {
     const urlStr = String(url);
     if (urlStr.includes("youtube/v3/videos")) {
       return Response.json({
@@ -370,16 +388,16 @@ async function analyzeMockComments(comments: typeof RANKING_COMMENTS) {
       });
     }
     return Response.json({});
-  }) as any);
+  }));
 
   const request = new Request("https://api-rasalytics.belajarcarabelajar.com/api/analyze-video", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ videoId: "dQw4w9WgXcQ", maxPages: 1 }),
+    body: JSON.stringify({ videoId: "dQw4w9WgXcQ", turnstileToken: TOKEN, maxPages: 1 }),
   });
 
   try {
-    const response = await worker.fetch(request, { YOUTUBE_API_KEY: "dummy" }, {});
+    const response = await worker.fetch(request, ENV, {});
     expect(response.status).toBe(200);
     return (await response.json()) as any;
   } finally {

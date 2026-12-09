@@ -4,6 +4,11 @@ import worker from "./worker.js";
 const BASE = "https://api-rasalytics.belajarcarabelajar.com";
 const CUSTOM_DOMAIN = "https://rasalytics.belajarcarabelajar.com";
 const VALID_ID = "Qq1_-Zz9aBc";
+const SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+
+function siteverifyPass(): Response {
+  return Response.json({ success: true, hostname: "rasalytics.belajarcarabelajar.com" });
+}
 
 // Stand-in for the Workers Cache API: rejects non-GET keys like the real cache.put does
 class FakeCache {
@@ -41,6 +46,7 @@ function mockYouTube() {
   const calls: URL[] = [];
   const spy = spyOn(globalThis, "fetch").mockImplementation((async (input: any) => {
     const url = new URL(String(input));
+    if (url.href === SITEVERIFY) return siteverifyPass();
     calls.push(url);
     if (url.pathname === "/youtube/v3/videos") {
       return Response.json({
@@ -75,14 +81,14 @@ function analyzeRequest(body: unknown, origin = BASE, ip = "203.0.113.7"): Reque
   return new Request(`${BASE}/api/analyze-video`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: origin, "CF-Connecting-IP": ip },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ turnstileToken: "test-token", ...(body as object) }),
   });
 }
 
 test("a second analyze request for the same video is served from cache without calling YouTube", async () => {
   const cache = installCache();
   const calls = mockYouTube();
-  const env = { YOUTUBE_API_KEY: "dummy" };
+  const env = { YOUTUBE_API_KEY: "dummy", TURNSTILE_SECRET_KEY: "test-secret" };
 
   const first = await worker.fetch(analyzeRequest({ videoId: VALID_ID }), env, {});
   expect(first.status).toBe(200);
@@ -107,7 +113,7 @@ test("a second analyze request for the same video is served from cache without c
 test("a cached result for one maxPages value is not served for another", async () => {
   installCache();
   const calls = mockYouTube();
-  const env = { YOUTUBE_API_KEY: "dummy" };
+  const env = { YOUTUBE_API_KEY: "dummy", TURNSTILE_SECRET_KEY: "test-secret" };
 
   await worker.fetch(analyzeRequest({ videoId: VALID_ID, maxPages: 1 }), env, {});
   const callsAfterFirst = calls.length;
@@ -120,6 +126,7 @@ test("a partial analyze result is not cached", async () => {
   const cache = installCache();
   const spy = spyOn(globalThis, "fetch").mockImplementation((async (input: any) => {
     const url = new URL(String(input));
+    if (url.href === SITEVERIFY) return siteverifyPass();
     if (url.pathname === "/youtube/v3/commentThreads" && url.searchParams.get("pageToken")) {
       return new Response("upstream down", { status: 503 });
     }
@@ -148,7 +155,7 @@ test("a partial analyze result is not cached", async () => {
 
   const response = await worker.fetch(
     analyzeRequest({ videoId: VALID_ID, maxPages: 2 }),
-    { YOUTUBE_API_KEY: "dummy" },
+    { YOUTUBE_API_KEY: "dummy", TURNSTILE_SECRET_KEY: "test-secret" },
     {},
   );
   expect(response.status).toBe(200);
@@ -161,7 +168,7 @@ test("an analyze request over the per-IP rate limit gets 429 with Retry-After an
   const calls = mockYouTube();
   const keys: string[] = [];
   const env = {
-    YOUTUBE_API_KEY: "dummy",
+    YOUTUBE_API_KEY: "dummy", TURNSTILE_SECRET_KEY: "test-secret",
     ANALYZE_RATE_LIMITER: {
       limit: async ({ key }: { key: string }) => {
         keys.push(key);
@@ -186,7 +193,7 @@ test("an analyze request under the rate limit proceeds to YouTube", async () => 
   installCache();
   const calls = mockYouTube();
   const env = {
-    YOUTUBE_API_KEY: "dummy",
+    YOUTUBE_API_KEY: "dummy", TURNSTILE_SECRET_KEY: "test-secret",
     ANALYZE_RATE_LIMITER: { limit: async () => ({ success: true }) },
   };
 

@@ -5,6 +5,7 @@ import { z } from "zod";
 
 interface Env {
   YOUTUBE_API_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
   ANALYZE_RATE_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }
 
@@ -23,12 +24,43 @@ function analyzeCache(): Cache | undefined {
   return (globalThis as { caches?: { default?: Cache } }).caches?.default;
 }
 
+const TURNSTILE_SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+// Cloudflare's documented test secret; its validation answer always reports example.com as the hostname
+const TURNSTILE_DUMMY_SECRET = "1x0000000000000000000000000000000AA";
+const TURNSTILE_HOSTS = new Set(["rasalytics.belajarcarabelajar.com", "rasalytics-web.pages.dev"]);
+const TURNSTILE_PREVIEW_HOST = /^[a-z0-9-]+\.rasalytics-web\.pages\.dev$/;
+
+function turnstileHostAllowed(hostname: unknown, secret: string): boolean {
+  if (typeof hostname !== "string") return false;
+  if (TURNSTILE_HOSTS.has(hostname) || TURNSTILE_PREVIEW_HOST.test(hostname)) return true;
+  return hostname === "example.com" && secret === TURNSTILE_DUMMY_SECRET;
+}
+
+// Any network error, non-200 answer, unsuccessful outcome or foreign hostname counts as a failed check
+async function verifyTurnstile(token: string | undefined, secret: string, remoteIp: string | null): Promise<boolean> {
+  if (!token) return false;
+  try {
+    const form = new FormData();
+    form.append("secret", secret);
+    form.append("response", token);
+    if (remoteIp) form.append("remoteip", remoteIp);
+    const res = await fetch(TURNSTILE_SITEVERIFY_URL, { method: "POST", body: form });
+    if (!res.ok) return false;
+    const outcome = (await res.json()) as { success?: unknown; hostname?: unknown };
+    return outcome.success === true && turnstileHostAllowed(outcome.hostname, secret);
+  } catch {
+    return false;
+  }
+}
+
 const AnalyzeVideoSchema = z.object({
   videoId: z
     .string()
     .min(1, "Missing videoId")
     .regex(/^[a-zA-Z0-9_-]{11}$/, "Invalid videoId"),
-  maxPages: z.number().int().min(1).max(10, { message: "maxPages must be 10 or fewer" }).optional().default(1),
+  // Optional here so a missing token is answered with 403 by the Turnstile check, not 400
+  turnstileToken: z.string().optional(),
+  maxPages: z.number().int().min(1).max(5, { message: "maxPages must be 5 or fewer" }).optional().default(1),
 });
 
 const YouTubeVideoSchema = z.object({
@@ -122,6 +154,14 @@ export default {
     }
 
     if (url.pathname === "/api/analyze-video" && request.method === "POST") {
+      const mediaType = (request.headers.get("Content-Type") || "").split(";")[0]!.trim().toLowerCase();
+      if (mediaType !== "application/json") {
+        return new Response(JSON.stringify({ error: "Content-Type must be application/json" }), {
+          status: 415,
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        });
+      }
+
       if (env.ANALYZE_RATE_LIMITER) {
         const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
         const { success } = await env.ANALYZE_RATE_LIMITER.limit({ key: clientIp });
@@ -188,6 +228,25 @@ export default {
           );
         }
 
+        if (!env.TURNSTILE_SECRET_KEY) {
+          return new Response(
+            JSON.stringify({ error: "TURNSTILE_SECRET_KEY not configured on server" }),
+            { status: 500, headers: { "Content-Type": "application/json", ...corsHeaders } },
+          );
+        }
+
+        const verified = await verifyTurnstile(
+          body.turnstileToken,
+          env.TURNSTILE_SECRET_KEY,
+          request.headers.get("CF-Connecting-IP"),
+        );
+        if (!verified) {
+          return new Response(JSON.stringify({ error: "Turnstile verification failed" }), {
+            status: 403,
+            headers: { "Content-Type": "application/json", ...corsHeaders },
+          });
+        }
+
         const maxPages = body.maxPages;
         const apiKey = env.YOUTUBE_API_KEY;
         const videoId = body.videoId;
@@ -202,7 +261,7 @@ export default {
         }
 
         let subrequestCount = 0;
-        const MAX_SUBREQUESTS = 45;
+        const MAX_SUBREQUESTS = 40;
 
         // 1. Fetch Video Details
         let videoDetails = {
